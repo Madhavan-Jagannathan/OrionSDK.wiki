@@ -1,0 +1,107 @@
+# Alert Entities
+
+Orion Alerts are reported by a collection of related SWIS entities. All of these are new in Orion Platform 2015.1, which is the basis of NPM 11.5, SAM 6.2, and other early 2015 releases.
+
+
+## Orion.AlertActive
+
+Each instance of `Orion.AlertActive` represents one active alert. One alert configuration may be active on many objects at once; each of these objects would be tracked by its own instance of `Orion.AlertActive`. When the alert resets or is cleared, the instance of `Orion.AlertActive` is removed. If you need information about alerts after they have cleared, try `Orion.AlertHistory`. Notable properties include:
+
+* `AlertActiveID` - Primary key for this instance of an active alert.
+* `AlertObjectID` - Foreign key to `Orion.AlertObjects`, which has more details about the object that triggered the alert.
+* `Acknowledged`, `AcknowledgedBy`, `AcknowledgedNote`, `AcknowledgedDateTime` - Details about the acknowledgement of this alert.
+
+For additional details about the object that triggered the alert, join to `Orion.AlertObjects` on `AlertObjectID` or use the `AlertObjects` navigation property on `Orion.AlertActive`.
+
+### Verb: Acknowledge
+
+```csharp
+bool Acknowledge(int[] alertObjectIds, string note)
+```
+
+To acknowledge alerts, pass the AlertObjectID values and a note to `Orion.AlertActive.Acknowledge`. It will return success or failure as a boolean.
+
+### Verb: Unacknowledge
+
+To clear the acknowledgement of alerts, pass their AlertObjectID values to `Orion.AlertActive.Unacknowledge`. The alerts will no longer be acknowledged. It will return success or failure as a boolean.
+
+
+## Orion.AlertObjects
+
+Instances of `Orion.AlertObjects` exist to hold additional details about objects that have triggered alerts. The recommended way to access this entity is to query `Orion.AlertActive` and join to `Orion.AlertObjects`. Notable properties:
+
+* `AlertID` - foreign key to `Orion.AlertConfigurations`
+* `AlertObjectID` - primary key for this instance
+* `EntityType` - type of the object that triggered this alert
+* `EntityUri` - Uri for the object that triggered this alert
+* `EntityCaption` - The display name for the triggering object
+* `EntityDetailsUrl` - relative URL for the details view for the triggering object. Combine this with the http\[s]://\[servername] to produce an absolute URL. You can query `Orion.Websites` to get the protocol and server name instead of hard-coding it.
+* `RelatedNodeUri`, `RelatedNodeCaption`, `RelatedNodeDetailsUrl` - For objects that are related to nodes (such as interfaces, applications, and volumes), these properties give details about the associated node. Not all object types are related to nodes, so these property may be empty.
+
+For global alert configurations that examine the state of the whole monitored environment, `EntityUri`, `EntityDetailsUrl`, and the `RelatedNode...` properties will be blank; `EntityCaption` will be something like "38 interfaces" rather than being the name of a specific object. For these types of alerts, the details of what objects triggered the alert together can be found in `Orion.AlertActiveObject` instead.
+
+
+## Orion.AlertActiveObject
+
+Most alerts trigger on a single object, like "node is down" or "volume free space is low". It is also possible to create alerts whose condition spans multiple objects, like "at least 5 nodes have high CPU" or "Both Web Server 1 and Web Server 2 are down". This entity is only applicable for the latter kind of alert. Each instance of `Orion.AlertActiveObject` represents one of the objects that contributed to triggering the alert. Important properties:
+
+* `AlertActiveID` - The active alert instance that this object contributes to triggering
+* `EntityUri` - The SWIS Uri for the object that contributed to triggering the alert
+* `EntityType` - The SWIS entity type of the triggering object
+* `EntityCaption` - The display name for the triggering object
+* `EntityDetailsUrl` - relative URL for the details view for the triggering object. Combine this with the http\[s]://\[servername] to produce an absolute URL. You can query `Orion.Websites` to get the protocol and server name instead of hard-coding it.
+* `RelatedNodeUri`, `RelatedNodeCaption`, `RelatedNodeDetailsUrl` - For objects that are related to nodes (such as interfaces, applications, and volumes), these properties give details about the associated node. Not all object types are related to nodes, so these property may be empty.
+
+
+## Orion.AlertHistory
+
+This is a log of important events related to alerts. Records are not removed when an alert resets. Notable properties are:
+
+* `AlertHistoryID` - primary key for this history record. This is just a counter.
+* `EventType` - an enumerated value denoting what type of event this history record represents. The possible values are:
+	* 0 - The alert was triggered
+	* 1 - The alert was reset
+	* 2 - The alert was acknowledged
+	* 3 - A note was appended to the alert record.
+	* 4 - Added to incident. Not currently used.
+	* 5 - Action failed. There was an error performing an alert action (such as failure to send an email).
+	* 6 - Action succeeded. An action was performed successfully.
+	* 7 - Unacknowledge. The acknowledge state was cleared.
+	* 8 - Cleared. The alert was explicitly cleared.
+* `Message` - Varies by type of event. For notes (type 2 and 3), this will be the text of the note.
+* `Timestamp` - when the event occurred
+* `AccountID` - the responsible user, if any. For actions of the system, this will be blank.
+* `AlertActiveID` - a reference to the `Orion.AlertActive` instance this event relates to.
+* `AlertObjectID` - a reference to the `Orion.AlertObject` instance this event relates to.
+* `ActionID` - a reference to the `Orion.Actions` instance this event relates to.
+
+
+## Orion.AlertConfigurations
+
+Each instance of `Orion.AlertConfigurations` represents one alert definition. Notable properties include:
+
+* `AlertID` - the primary key for the alert. This appears in some related entities.
+* `Name` - the name of the alert
+* `Enabled` - true if this alert is currently being evaluated
+* `Severity` - one of the following values:
+    * 0 - Information
+    * 1 - Warning
+    * 2 - Critical
+    * 3 - Serious
+    * 4 - Notice
+
+### Verb: Export
+
+```csharp
+string Export(int alertId)
+```
+
+You can export an alert definition using the `Orion.AlertConfigurations.Export` verb. Pass the AlertID as the only argument. The return value will be an XML representation of the alert definition, including the trigger and reset conditions and action definitions.
+
+### Verb: Import
+
+```csharp
+AlertImportResult Import(string alertXml)
+```
+
+To import an alert definition, invoke the `Orion.AlertConfigurations.Import` verb. Pass the alert definition XML as a string. The return value is an object with three properties: AlertId (the ID of the newly imported alert), MigrationMessage (the text "Alert imported successfully" or an error message), and Name (the name of the alert).
